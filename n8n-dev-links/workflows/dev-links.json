@@ -54,71 +54,9 @@
     },
     {
       "parameters": {
-        "resource": "databasePage",
-        "databaseId": {
-          "__rl": true,
-          "mode": "id",
-          "value": "YOUR_NOTION_DATABASE_ID"
-        },
-        "title": "={{ $json.title }}",
-        "propertiesUi": {
-          "propertyValues": [
-            {
-              "key": "URL|url",
-              "urlValue": "={{ $json.url }}"
-            },
-            {
-              "key": "Category|select",
-              "selectValue": "={{ $json.category }}"
-            },
-            {
-              "key": "Summary|rich_text",
-              "textContent": "={{ $json.summary }}"
-            },
-            {
-              "key": "Key Points|rich_text",
-              "textContent": "={{ $json.keyPoints }}"
-            },
-            {
-              "key": "Source|select",
-              "selectValue": "={{ $json.source }}"
-            },
-            {
-              "key": "Added|date",
-              "date": "={{ $now.toISO() }}"
-            },
-            {
-              "key": "Status|select",
-              "selectValue": "={{ $json.status }}"
-            }
-          ]
-        },
-        "options": {}
-      },
-      "type": "n8n-nodes-base.notion",
-      "typeVersion": 2.2,
-      "position": [
-        1568,
-        0
-      ],
-      "id": "fe84a3a0-aa70-4a75-bbfa-b1c508c959c8",
-      "name": "Create a database page",
-      "credentials": {
-        "notionApi": {
-          "name": "Notion account"
-        }
-      },
-      "onError": "continueErrorOutput"
-    },
-    {
-      "parameters": {
         "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
-        "text": "=✅ Saved to Notion\n📁 {{ $('Parse JSON').item.json.category }} (Haiku's pick, tap to change)\n📝 {{ $('Parse JSON').item.json.title }}\n💬 {{ $('Parse JSON').item.json.summary }}\n🔗 {{ $('Parse JSON').item.json.url }}{{ $('Build Prompt').item.json.fetched ? '' : '\\n⚠️ Could not read the page, so the summary is based on the URL only' }}",
+        "text": "=✅ Saved to Notion\n📁 {{ String($('Parse JSON').item.json.category ?? '').replace(/([_*`\\[])/g, '\\\\$1') }} (Haiku's pick, tap to change)\n📝 {{ String($('Parse JSON').item.json.title ?? '').replace(/([_*`\\[])/g, '\\\\$1') }}\n💬 {{ String($('Parse JSON').item.json.summary ?? '').replace(/([_*`\\[])/g, '\\\\$1') }}\n🔗 {{ String($('Parse JSON').item.json.url ?? '').replace(/([_*`\\[])/g, '\\\\$1') }}{{ $('Build Prompt').item.json.fetched ? '' : '\\n⚠️ Could not read the page, so the summary is based on the URL only' }}",
         "replyMarkup": "inlineKeyboard",
-        "additionalFields": {
-          "reply_to_message_id": "={{ $('Telegram Trigger').item.json.message.message_id }}",
-          "appendAttribution": false
-        },
         "inlineKeyboard": {
           "rows": [
             {
@@ -314,6 +252,10 @@
               }
             }
           ]
+        },
+        "additionalFields": {
+          "appendAttribution": false,
+          "reply_to_message_id": "={{ $('Telegram Trigger').item.json.message.message_id }}"
         }
       },
       "type": "n8n-nodes-base.telegram",
@@ -323,7 +265,7 @@
         0
       ],
       "id": "598279f0-597e-4703-8fd9-4c573b66b8ad",
-      "name": "Send a text message",
+      "name": "Confirm Save",
       "webhookId": "cbc57df1-6e27-44bb-90db-3fdfea447085",
       "credentials": {
         "telegramApi": {
@@ -334,7 +276,7 @@
     {
       "parameters": {
         "chatId": "={{ ($('Telegram Trigger').item.json.message ?? $('Telegram Trigger').item.json.callback_query.message).chat.id }}",
-        "text": "=❌ {{ $('Telegram Trigger').item.json.callback_query ? 'Failed to change category' : (($('Telegram Trigger').item.json.message?.text ?? '').trim().toLowerCase().startsWith('/sync') ? 'Failed to sync category buttons' : 'Failed to save link') }}\n🔗 {{ $('Telegram Trigger').item.json.message?.text ?? $('Telegram Trigger').item.json.callback_query?.message?.text?.match(/https?:\\/\\/\\S+/)?.[0] ?? '(no text)' }}\n🧩 Step: {{ $prevNode.name }}\n⚠️ {{ String($json.error?.message ?? $json.error ?? $json.message ?? 'Unknown error').slice(0, 300) }}",
+        "text": "=❌ {{ $('Telegram Trigger').item.json.callback_query ? 'Failed to change category' : (($('Telegram Trigger').item.json.message?.text ?? '').trim().toLowerCase().startsWith('/sync') ? 'Failed to sync category buttons' : 'Failed to save link') }}\n🔗 {{ String($('Telegram Trigger').item.json.message?.text ?? $('Telegram Trigger').item.json.callback_query?.message?.text?.match(/https?:\\/\\/\\S+/)?.[0] ?? '(no text)').replace(/([_*`\\[])/g, '\\\\$1') }}\n🧩 Step: {{ $prevNode.name }}\n⚠️ {{ String($json.error?.message ?? $json.error ?? $json.message ?? 'Unknown error').slice(0, 300).replace(/([_*`\\[])/g, '\\\\$1') }}",
         "additionalFields": {
           "reply_to_message_id": "={{ ($('Telegram Trigger').item.json.message ?? $('Telegram Trigger').item.json.callback_query.message).message_id }}"
         }
@@ -346,7 +288,7 @@
         336
       ],
       "id": "2dc8e48f-4020-4f71-84f2-3419eb3f09de",
-      "name": "Send a text message1",
+      "name": "Report Error",
       "webhookId": "5d6d0d23-272d-4356-a10b-c990a64db99b",
       "credentials": {
         "telegramApi": {
@@ -438,6 +380,229 @@
     },
     {
       "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "is-tap",
+              "leftValue": "={{ !!$json.callback_query }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3b6ee7fc-b4e5-49b2-822b-5ade273e2a91",
+      "name": "Button Tap?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        112,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "is-sync",
+              "leftValue": "={{ ($json.message?.text ?? '').trim().toLowerCase().startsWith('/sync') }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ecd22013-2a5f-43fd-bf93-c2b170632ddc",
+      "name": "Sync Command?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        112,
+        -256
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "YOUR_SYNC_WORKFLOW_ID",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {}
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "e30188bd-eec9-4f47-aa9c-51b50aebfaf8",
+      "name": "Run Sync",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        400,
+        -304
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "url": "https://api.notion.com/v1/databases/YOUR_NOTION_DATABASE_ID",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "notionApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Notion-Version",
+              "value": "2022-06-28"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2f9f6ade-adee-4d38-b359-1e23215ed49c",
+      "name": "Get Categories (tap)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        400,
+        464
+      ],
+      "credentials": {
+        "notionApi": {
+          "name": "Notion account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const cq = $('Telegram Trigger').first().json.callback_query;\nconst m = String(cq.data || '').match(/^c\\|([0-9a-f]{32})\\|(.+)$/i);\nif (!m) throw new Error('Unrecognized button');\nconst [, pageId, category] = m;\n\nconst categories = ($input.first().json.properties?.Category?.select?.options || []).map(o => o.name);\nif (!categories.includes(category)) {\n  throw new Error(`\"${category}\" is no longer a Category option in Notion. Send /sync to refresh the buttons.`);\n}\n\nconst text = (cq.message.text || '').replace(/^📁.*$/m, `📁 ${category}`);\n\nreturn [{ json: { pageId, category, text, chatId: cq.message.chat.id, messageId: cq.message.message_id, queryId: cq.id } }];"
+      },
+      "id": "4eb8f620-558e-4b4a-ba86-90a1a0b612ed",
+      "name": "Parse Tap",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        608,
+        464
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://api.notion.com/v1/pages/{{ $json.pageId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "notionApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Notion-Version",
+              "value": "2022-06-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ properties: { Category: { select: { name: $json.category } } } }) }}",
+        "options": {}
+      },
+      "id": "a2e556e2-acbc-4b8d-a277-ceafc63c3d4b",
+      "name": "Update Category",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        800,
+        464
+      ],
+      "credentials": {
+        "notionApi": {
+          "name": "Notion account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "editMessageText",
+        "chatId": "={{ $('Parse Tap').item.json.chatId }}",
+        "messageId": "={{ $('Parse Tap').item.json.messageId }}",
+        "text": "={{ String($('Parse Tap').item.json.text ?? '').replace(/([_*`\\[])/g, '\\\\$1') }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "3cd8801c-d291-44d6-9a37-c9eb4d71c017",
+      "name": "Show Choice",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1008,
+        464
+      ],
+      "webhookId": "c0977b6e-bfd8-4a5e-a2b8-9afd409df63b",
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $('Parse Tap').item.json.queryId }}",
+        "additionalFields": {
+          "text": "=Category set to {{ $('Parse Tap').item.json.category }}"
+        }
+      },
+      "id": "860142a5-7082-42be-b534-d01b940e29bb",
+      "name": "Answer Tap",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1200,
+        464
+      ],
+      "webhookId": "6a4fba58-9426-46df-9fe1-8d89dcdb24a3",
+      "credentials": {
+        "telegramApi": {
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
         "modelId": {
           "__rl": true,
           "value": "claude-haiku-4-5-20251001",
@@ -462,7 +627,7 @@
         0
       ],
       "id": "79eba6b1-0e61-4abb-888c-52dd846a46ce",
-      "name": "Message a model",
+      "name": "Claude Summarize",
       "credentials": {
         "anthropicApi": {
           "name": "Anthropic account"
@@ -471,224 +636,62 @@
       "onError": "continueErrorOutput"
     },
     {
-      "id": "3b6ee7fc-b4e5-49b2-822b-5ade273e2a91",
-      "name": "Button Tap?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        100,
-        250
-      ],
       "parameters": {
-        "conditions": {
-          "options": {
-            "version": 2,
-            "leftValue": "",
-            "caseSensitive": true,
-            "typeValidation": "strict"
-          },
-          "conditions": [
-            {
-              "id": "is-tap",
-              "leftValue": "={{ !!$json.callback_query }}",
-              "rightValue": "",
-              "operator": {
-                "type": "boolean",
-                "operation": "true",
-                "singleValue": true
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      }
-    },
-    {
-      "id": "ecd22013-2a5f-43fd-bf93-c2b170632ddc",
-      "name": "Sync Command?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        100,
-        -250
-      ],
-      "parameters": {
-        "conditions": {
-          "options": {
-            "version": 2,
-            "leftValue": "",
-            "caseSensitive": true,
-            "typeValidation": "strict"
-          },
-          "conditions": [
-            {
-              "id": "is-sync",
-              "leftValue": "={{ ($json.message?.text ?? '').trim().toLowerCase().startsWith('/sync') }}",
-              "rightValue": "",
-              "operator": {
-                "type": "boolean",
-                "operation": "true",
-                "singleValue": true
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      }
-    },
-    {
-      "id": "e30188bd-eec9-4f47-aa9c-51b50aebfaf8",
-      "name": "Run Sync",
-      "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 1.2,
-      "position": [
-        400,
-        -300
-      ],
-      "parameters": {
-        "workflowId": {
+        "resource": "databasePage",
+        "databaseId": {
           "__rl": true,
-          "value": "YOUR_SYNC_WORKFLOW_ID",
+          "value": "YOUR_NOTION_DATABASE_ID",
           "mode": "id"
         },
-        "options": {
-          "waitForSubWorkflow": true
-        }
-      },
-      "onError": "continueErrorOutput"
-    },
-    {
-      "id": "2f9f6ade-adee-4d38-b359-1e23215ed49c",
-      "name": "Get Categories (tap)",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        400,
-        450
-      ],
-      "parameters": {
-        "method": "GET",
-        "url": "https://api.notion.com/v1/databases/YOUR_NOTION_DATABASE_ID",
-        "authentication": "predefinedCredentialType",
-        "nodeCredentialType": "notionApi",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
+        "title": "={{ $json.title }}",
+        "propertiesUi": {
+          "propertyValues": [
             {
-              "name": "Notion-Version",
-              "value": "2022-06-28"
+              "key": "URL|url",
+              "urlValue": "={{ $json.url }}"
+            },
+            {
+              "key": "Category|select",
+              "selectValue": "={{ $json.category }}"
+            },
+            {
+              "key": "Summary|rich_text",
+              "textContent": "={{ $json.summary }}"
+            },
+            {
+              "key": "Key Points|rich_text",
+              "textContent": "={{ $json.keyPoints }}"
+            },
+            {
+              "key": "Source|select",
+              "selectValue": "={{ $json.source }}"
+            },
+            {
+              "key": "Added|date",
+              "date": "={{ $now.toISO() }}"
+            },
+            {
+              "key": "Status|select",
+              "selectValue": "={{ $json.status }}"
             }
           ]
         },
         "options": {}
       },
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2.2,
+      "position": [
+        1568,
+        0
+      ],
+      "id": "fe84a3a0-aa70-4a75-bbfa-b1c508c959c8",
+      "name": "Save to Notion db",
       "credentials": {
         "notionApi": {
           "name": "Notion account"
         }
       },
       "onError": "continueErrorOutput"
-    },
-    {
-      "id": "4eb8f620-558e-4b4a-ba86-90a1a0b612ed",
-      "name": "Parse Tap",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        600,
-        450
-      ],
-      "parameters": {
-        "jsCode": "const cq = $('Telegram Trigger').first().json.callback_query;\nconst m = String(cq.data || '').match(/^c\\|([0-9a-f]{32})\\|(.+)$/i);\nif (!m) throw new Error('Unrecognized button');\nconst [, pageId, category] = m;\n\nconst categories = ($input.first().json.properties?.Category?.select?.options || []).map(o => o.name);\nif (!categories.includes(category)) {\n  throw new Error(`\"${category}\" is no longer a Category option in Notion. Send /sync to refresh the buttons.`);\n}\n\nconst text = (cq.message.text || '').replace(/^📁.*$/m, `📁 ${category}`);\n\nreturn [{ json: { pageId, category, text, chatId: cq.message.chat.id, messageId: cq.message.message_id, queryId: cq.id } }];"
-      },
-      "onError": "continueErrorOutput"
-    },
-    {
-      "id": "a2e556e2-acbc-4b8d-a277-ceafc63c3d4b",
-      "name": "Update Category",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        800,
-        450
-      ],
-      "parameters": {
-        "method": "PATCH",
-        "url": "=https://api.notion.com/v1/pages/{{ $json.pageId }}",
-        "authentication": "predefinedCredentialType",
-        "nodeCredentialType": "notionApi",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Notion-Version",
-              "value": "2022-06-28"
-            }
-          ]
-        },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ properties: { Category: { select: { name: $json.category } } } }) }}",
-        "options": {}
-      },
-      "credentials": {
-        "notionApi": {
-          "name": "Notion account"
-        }
-      },
-      "onError": "continueErrorOutput"
-    },
-    {
-      "id": "3cd8801c-d291-44d6-9a37-c9eb4d71c017",
-      "name": "Show Choice",
-      "type": "n8n-nodes-base.telegram",
-      "typeVersion": 1.2,
-      "position": [
-        1000,
-        450
-      ],
-      "parameters": {
-        "resource": "message",
-        "operation": "editMessageText",
-        "messageType": "message",
-        "chatId": "={{ $('Parse Tap').item.json.chatId }}",
-        "messageId": "={{ $('Parse Tap').item.json.messageId }}",
-        "text": "={{ $('Parse Tap').item.json.text }}",
-        "replyMarkup": "none",
-        "additionalFields": {}
-      },
-      "credentials": {
-        "telegramApi": {
-          "name": "Telegram account"
-        }
-      },
-      "onError": "continueRegularOutput"
-    },
-    {
-      "id": "860142a5-7082-42be-b534-d01b940e29bb",
-      "name": "Answer Tap",
-      "type": "n8n-nodes-base.telegram",
-      "typeVersion": 1.2,
-      "position": [
-        1200,
-        450
-      ],
-      "parameters": {
-        "resource": "callback",
-        "operation": "answerQuery",
-        "queryId": "={{ $('Parse Tap').item.json.queryId }}",
-        "additionalFields": {
-          "text": "=Category set to {{ $('Parse Tap').item.json.category }}"
-        }
-      },
-      "credentials": {
-        "telegramApi": {
-          "name": "Telegram account"
-        }
-      },
-      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -696,32 +699,14 @@
       "main": [
         [
           {
-            "node": "Create a database page",
+            "node": "Save to Notion db",
             "type": "main",
             "index": 0
           }
         ],
         [
           {
-            "node": "Send a text message1",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Create a database page": {
-      "main": [
-        [
-          {
-            "node": "Send a text message",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Send a text message1",
+            "node": "Report Error",
             "type": "main",
             "index": 0
           }
@@ -739,7 +724,7 @@
         ],
         [
           {
-            "node": "Send a text message1",
+            "node": "Report Error",
             "type": "main",
             "index": 0
           }
@@ -757,7 +742,7 @@
         ],
         [
           {
-            "node": "Send a text message1",
+            "node": "Report Error",
             "type": "main",
             "index": 0
           }
@@ -779,32 +764,14 @@
       "main": [
         [
           {
-            "node": "Message a model",
+            "node": "Claude Summarize",
             "type": "main",
             "index": 0
           }
         ],
         [
           {
-            "node": "Send a text message1",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Message a model": {
-      "main": [
-        [
-          {
-            "node": "Parse JSON",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Send a text message1",
+            "node": "Report Error",
             "type": "main",
             "index": 0
           }
@@ -863,7 +830,7 @@
         [],
         [
           {
-            "node": "Send a text message1",
+            "node": "Report Error",
             "type": "main",
             "index": 0
           }
@@ -881,7 +848,7 @@
         ],
         [
           {
-            "node": "Send a text message1",
+            "node": "Report Error",
             "type": "main",
             "index": 0
           }
@@ -899,7 +866,7 @@
         ],
         [
           {
-            "node": "Send a text message1",
+            "node": "Report Error",
             "type": "main",
             "index": 0
           }
@@ -917,7 +884,7 @@
         ],
         [
           {
-            "node": "Send a text message1",
+            "node": "Report Error",
             "type": "main",
             "index": 0
           }
@@ -929,6 +896,42 @@
         [
           {
             "node": "Answer Tap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude Summarize": {
+      "main": [
+        [
+          {
+            "node": "Parse JSON",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Report Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save to Notion db": {
+      "main": [
+        [
+          {
+            "node": "Confirm Save",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Report Error",
             "type": "main",
             "index": 0
           }

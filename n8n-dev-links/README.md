@@ -159,6 +159,18 @@ Send `/sync` to your bot to build the category buttons, then send it a link.
 
 Every step has an error route that replies on Telegram with the failed step and error message. The error workflow covers anything that escapes those routes, such as crashes and timeouts. The only silent failures are when the host machine, Docker or Tailscale is down, in which case Telegram retries delivery for up to 24 hours, or when Telegram itself is unavailable.
 
+## Updating the workflow files
+
+After changing a workflow in n8n, refresh the copies in [`workflows/`](workflows) with:
+
+```sh
+node scripts/export-workflows.mjs
+```
+
+It exports all three workflows from the running `dev-links-n8n` container and removes anything specific to your instance: credential IDs, the error workflow setting, and the real Notion database ID, Telegram chat ID and workflow IDs, which become the placeholders listed in [Import the workflows](#4-import-the-workflows). Review with `git diff`, then commit.
+
+The sync workflow finds the reply node in Dev Links by its name, **Confirm Save**. If you rename that node, update the name in the sync workflow's **Build Buttons** code too.
+
 ## Limitations
 
 - **Twitter/X** relies on the unofficial fxtwitter API. Long threads may be only partly captured.
